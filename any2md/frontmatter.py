@@ -113,7 +113,7 @@ class SourceMeta:
     word_count: int | None  # DOCX/HTML/TXT (post-cleanup)
     source_file: str | None
     source_url: str | None
-    doc_type: Literal["pdf", "docx", "html", "txt"]  # v0.7-compat extension
+    doc_type: Literal["pdf", "docx", "pptx", "msg", "html", "txt"]  # v0.7-compat extension
     extracted_via: Literal[
         "docling",
         "pymupdf4llm",
@@ -121,6 +121,8 @@ class SourceMeta:
         "trafilatura",
         "trafilatura+bs4_fallback",
         "heuristic",
+        "pptx2md",
+        "extract-msg",
     ]
     lane: Lane
     # v1.0.2: software/tool that produced the source (PDF Creator field for

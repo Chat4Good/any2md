@@ -84,7 +84,7 @@ def main():
     parser.add_argument(
         "files",
         nargs="*",
-        help="Files, directories, or URLs to convert. Supports PDF, DOCX, HTML files and http(s) URLs. "
+        help="Files, directories, or URLs to convert. Supports PDF, DOCX, PPTX, MSG, HTML files and http(s) URLs. "
         "Directories are scanned for supported files (use -r to include subdirectories). "
         "If omitted, converts all supported files in the current directory.",
     )

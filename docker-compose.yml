@@ -1,0 +1,30 @@
+# docker-compose for any2md
+#
+# Usage:
+#   docker compose build
+#   mkdir -p input output
+#   # drop PDFs, DOCX, PPTX, MSG, HTML, TXT into ./input
+#   docker compose up
+#   # results appear in ./output (under Text/ by default — see -o override below)
+#
+# The docling-models volume caches large ML models across runs.
+
+services:
+  any2md:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: any2md:latest
+    container_name: any2md
+    working_dir: /work
+    volumes:
+      - ./input:/input:ro
+      - ./output:/output
+      - docling-models:/root/.cache/docling
+    # Recursively convert everything in /input into /output.
+    # Override by passing e.g. `command: ["https://example.com/article"]`
+    command: ["-r", "-o", "/output", "/input"]
+
+volumes:
+  docling-models:
+    name: any2md-docling-models

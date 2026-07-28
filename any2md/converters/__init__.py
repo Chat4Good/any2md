@@ -5,7 +5,7 @@ from pathlib import Path
 from any2md import _logging
 from any2md.pipeline import PipelineOptions
 
-SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".html", ".htm", ".txt"}
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".pptx", ".html", ".htm", ".txt", ".msg"}
 
 
 # Module-level accumulator of pipeline warnings across a single CLI run.
@@ -80,6 +80,14 @@ def convert_file(
         from any2md.converters.html import convert_html
 
         return convert_html(file_path, output_dir, options=options, force=force)
+    if ext == ".pptx":
+        from any2md.converters.pptx import convert_pptx
+
+        return convert_pptx(file_path, output_dir, options=options, force=force)
+    if ext == ".msg":
+        from any2md.converters.msg import convert_msg
+
+        return convert_msg(file_path, output_dir, options=options, force=force)
     if ext == ".txt":
         from any2md.converters.txt import convert_txt
 

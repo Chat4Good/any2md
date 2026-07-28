@@ -1,7 +1,7 @@
 """Regenerate synthetic test fixtures.
 
 Run from repo root: python tests/fixtures/make_fixtures.py
-Outputs deterministic PDFs and DOCX files into tests/fixtures/docs/.
+Outputs deterministic PDFs, DOCX, and PPTX files into tests/fixtures/docs/.
 Committed alongside generator so test runs don't require regeneration.
 """
 
@@ -10,6 +10,13 @@ from pathlib import Path
 from reportlab.lib.pagesizes import LETTER
 from reportlab.lib.units import inch
 from reportlab.pdfgen import canvas
+
+try:
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+    _HAS_PPTX = True
+except Exception:  # pragma: no cover - python-pptx is optional in the dev env
+    _HAS_PPTX = False
 
 
 FIXTURES = Path(__file__).parent / "docs"
@@ -128,12 +135,59 @@ def build_multi_column_pdf() -> None:
     c.save()
 
 
+def build_sample_pptx() -> None:
+    """Minimal presentation: title slide + bullet list slide + table slide.
+
+    Guarded on python-pptx availability so the generator still runs in
+    environments where only reportlab is installed.
+    """
+    if not _HAS_PPTX:
+        return
+    out = FIXTURES / "sample.pptx"
+    prs = Presentation()
+
+    # Slide 1 — title + subtitle
+    slide = prs.slides.add_slide(prs.slide_layouts[0])
+    slide.shapes.title.text = "Sample Presentation"
+    slide.placeholders[1].text = "An any2md+pptx2md integration fixture"
+
+    # Slide 2 — bulleted list
+    slide = prs.slides.add_slide(prs.slide_layouts[1])
+    slide.shapes.title.text = "Key Points"
+    body = slide.placeholders[1]
+    tf = body.text_frame
+    tf.text = "First item with bold run"
+    p = tf.add_paragraph()
+    p.text = "Second item is a sub-bullet"
+    p.level = 1
+    p = tf.add_paragraph()
+    p.text = "Third top-level item"
+    p.level = 0
+
+    # Slide 3 — table
+    slide = prs.slides.add_slide(prs.slide_layouts[5])
+    slide.shapes.title.text = "Numbers"
+    rows, cols = 2, 2
+    table = slide.shapes.add_table(rows, cols, Inches(1), Inches(1.5), Inches(8), Inches(1)).table
+    table.cell(0, 0).text = "Quarter"
+    table.cell(0, 1).text = "Revenue"
+    table.cell(1, 0).text = "Q1 2026"
+    table.cell(1, 1).text = "4.2"
+
+    prs.save(str(out))
+
+
 def main() -> None:
     FIXTURES.mkdir(parents=True, exist_ok=True)
     build_multi_column_pdf()
     build_table_heavy_docx()
+    build_sample_pptx()
     print(f"Wrote {FIXTURES / 'multi_column.pdf'}")
     print(f"Wrote {FIXTURES / 'table_heavy.docx'}")
+    if _HAS_PPTX:
+        print(f"Wrote {FIXTURES / 'sample.pptx'}")
+    else:
+        print("Skipped sample.pptx (python-pptx not installed)")
 
 
 if __name__ == "__main__":
