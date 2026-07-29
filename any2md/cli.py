@@ -187,6 +187,15 @@ def main():
         "Default: enabled. Disable with --no-docx-fallback-on-warn.",
     )
     parser.add_argument(
+        "--okf",
+        action="store_true",
+        help="Emit an OKF (Google Output-Knowledge Format) v0.2-compatible "
+        "frontmatter subset alongside the SAGE fields — type is remapped "
+        "to an OKF concept type and description/resource/tags/generated/"
+        "sources are added — so output Markdown can be ingested directly "
+        "by an OKF bundle pipeline. See DOCKER.md / docs/okf.md.",
+    )
+    parser.add_argument(
         "--quiet",
         "-q",
         action="store_true",
@@ -295,6 +304,7 @@ def main():
         backend=args.backend,
         arxiv_lookup=not args.no_arxiv_lookup,
         docx_fallback_on_warn=args.docx_fallback_on_warn,
+        okf=args.okf,
     )
 
     # CLI-only output controls (not part of PipelineOptions).

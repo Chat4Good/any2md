@@ -94,6 +94,7 @@ any2md report.pdf ./html_dump/ notes.txt https://example.com/article
 | `-H` / `--high-fidelity` | Force the Docling backend (PDF/DOCX) |
 | `--ocr-figures` | OCR text inside figures (Docling; implies `-H`) |
 | `--save-images` | Save extracted images (`/output/images/...`) |
+| `--okf` | Emit an OKF v0.2-compatible frontmatter subset (`type` remapped to an OKF concept type, plus `description`/`resource`/`tags`/`generated`/`sources`) alongside SAGE fields; output is consumable by an OKF bundle pipeline. See [docs/okf.md](docs/okf.md). |
 | `--backend docling\|pymupdf4llm\|mammoth` | Force a backend |
 | `--meta key=val` | Override frontmatter fields |
 | `--auto-id` | Generate an SAGE `document_id` |
@@ -145,6 +146,39 @@ Key invariants (see `docs/output-format.md` for the full reference):
 - **Heading hierarchy** — single H1, no skipped levels.
 - **`extracted_via` / `type`** — provenance + source extension, retained
   for every format (`pptx2md`/`extract-msg`/etc.).
+
+## OKF compatibility
+
+any2md can emit a subset of Google Output-Knowledge Format (OKF) v0.2
+frontmatter so its Markdown drops straight into an OKF bundle pipeline.
+Enable it with `--okf`:
+
+```bash
+any2md --okf -r ./corpus -o ./okf-bundle
+```
+
+`--okf` keeps the SAGE fields and **also** adds the OKF subset: `type` is
+remapped from the source extension to an OKF concept type, and
+`description`, `resource`, `tags`, `generated`, and `sources` are emitted.
+
+| Source format | OKF `type` |
+|:---:|:---:|
+| `.msg` | `Email Thread` |
+| `.pptx` | `Custom:Presentation` |
+| `.pdf` / `.docx` / `.html` / `.txt` | `Custom:Document` |
+
+Formats without a concrete OKF concept type use the `Custom:` prefix,
+which the OKF conformance tests explicitly allow. Override the mapping
+with an explicit, non-reserved value:
+
+```bash
+any2md --okf --meta type="Report Section" report.pdf
+```
+
+> `type` is intentionally **not** reserved, so `--meta type=...` always
+> wins over the auto mapping. See [docs/okf.md](docs/okf.md) for the
+> full reference and the conformance checks (covered by
+> `tests/unit/test_okf_frontmatter.py`).
 
 ## Architecture
 

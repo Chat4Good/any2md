@@ -58,6 +58,14 @@ class PipelineOptions:
     # ``--no-docx-fallback-on-warn`` to keep Docling output even when
     # warnings fire (e.g. when comparing backends explicitly).
     docx_fallback_on_warn: bool = True
+    # OKF mode. When True, ``frontmatter.compose`` emits a subset of
+    # OKF v0.2-compatible frontmatter keys (``type`` mapped to an OKF
+    # concept type, plus ``description``, ``resource``, ``tags``,
+    # ``generated``, ``sources``) so any2md output is consumable by an
+    # OKF toolchain. SAGE fields are preserved (the document stays
+    # SAGE-compatible); only ``type`` is remapped from the source
+    # extension to an OKF concept type. Enable via ``--okf``.
+    okf: bool = False
 
 
 Stage = Callable[[str, PipelineOptions], str]

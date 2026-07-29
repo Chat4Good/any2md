@@ -187,6 +187,105 @@ def extract_abstract(body: str) -> str | None:
     return None
 
 
+# ——————————————————————————————————————————————
+# OKF (Google Output-Knowledge Format) compatibility
+# ——————————————————————————————————————————————
+# When ``PipelineOptions.okf`` is True, any2md additionally emits the
+# OKF v0.2 frontmatter subset so generated Markdown can be ingested
+# directly by an OKF bundle pipeline (see okf-hdb-conversion-strategy.md).
+# Source formats that don't map to a concrete OKF concept type use the
+# ``Custom:`` prefix, which the OKF conformance tests explicitly allow.
+OKF_TYPE_MAP: dict[str, str] = {
+    "msg": "Email Thread",
+    "pdf": "Custom:Document",
+    "docx": "Custom:Document",
+    "html": "Custom:Document",
+    "txt": "Custom:Document",
+    "pptx": "Custom:Presentation",
+}
+
+
+def _okf_producer() -> str:
+    """Producer token ``<name>/<version>`` for OKF ``generated.by``."""
+    try:
+        from any2md import __version__
+
+        return f"any2md/{__version__}"
+    except Exception:
+        return "any2md/1.0"
+
+
+def _okf_resource(meta: SourceMeta) -> str:
+    """Canonical OKF resource path pointing back to the source artifact."""
+    if meta.source_file:
+        return f"/documents/{meta.source_file}"
+    if meta.source_url:
+        return meta.source_url
+    return "/documents/untitled"
+
+
+def _okf_slug(text: str) -> str:
+    """URL/file-safe slug: lowercase, alnum/dot/dash, spaces -> dashes."""
+    text = text.lower().strip()
+    text = re.sub(r"[^\w.\s-]", "", text)
+    text = re.sub(r"[\s]+", "-", text)
+    return text.strip("-") or "untitled"
+
+
+def _okf_description(body: str) -> str:
+    """Short OKF ``description``: abstract (≤300) or first 300 chars."""
+    abstract = extract_abstract(body)
+    if abstract:
+        return abstract[:300]
+    # First non-empty text (strip leading heading markers).
+    text = re.sub(r"^[#\s\d.]+\s*", "", body.lstrip())
+    return text[:300].strip()
+
+
+def _okf_tags(meta: SourceMeta) -> list[str]:
+    """OKF ``tags``: source type + keywords, each ≤50 chars, deduped."""
+    tags: list[str] = []
+    seen: set[str] = set()
+    for t in [meta.doc_type, *meta.keywords]:
+        if not t:
+            continue
+        val = str(t)[:50]
+        if val and val not in seen:
+            seen.add(val)
+            tags.append(val)
+    if not tags:
+        tags = ["document"]
+    return tags
+
+
+def build_okf_meta(meta: SourceMeta, body: str) -> dict[str, Any]:
+    """Build the OKF-compatible frontmatter subset.
+
+    Returns the ordered field map: ``type``, ``description``, ``resource``,
+    ``tags``, ``generated``, ``sources`` — matching the OKF v0.2 shape
+    asserted by the okf-unit-tests conformance suite.
+    """
+    resource = _okf_resource(meta)
+    today = _date_cls.today().isoformat()
+    return {
+        "type": OKF_TYPE_MAP.get(meta.doc_type, f"Custom:{meta.doc_type}"),
+        "description": _okf_description(body),
+        "resource": resource,
+        "tags": _okf_tags(meta),
+        "generated": {
+            "by": _okf_producer(),
+            "at": today,
+        },
+        "sources": [
+            {
+                "id": _okf_slug(meta.source_file or meta.source_url or "document"),
+                "resource": resource,
+                "title": meta.title_hint or meta.source_file or meta.source_url or "document",
+            }
+        ],
+    }
+
+
 _FIRST_H1_RE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 _MD_EMPHASIS_RE = re.compile(r"[*_]+")
 
@@ -324,7 +423,34 @@ def _build_fields(
         fields["pages"] = meta.pages
     if meta.word_count is not None:
         fields["word_count"] = meta.word_count
+
+    # OKF compatibility mode: remap ``type`` to an OKF concept type and
+    # add the OKF subset (description/resource/tags/generated/sources).
+    # SAGE fields are preserved; ``abstract_for_rag`` is dropped since
+    # ``description`` now carries the abstract.
+    if options.okf:
+        _apply_okf_fields(fields, meta, body)
+
     return fields
+
+
+def _apply_okf_fields(
+    fields: dict[str, Any], meta: SourceMeta, body: str
+) -> None:
+    """Overlay OKF fields onto the SAGE field map (in place)."""
+    okf = build_okf_meta(meta, body)
+    # Preserve SAGE field order; override ``type`` in place, append the
+    # rest. ``type`` is intentionally NOT reserved so a user's
+    # ``--meta type=...`` override still wins (applied later by
+    # frontmatter._deep_merge in compose()).
+    if "type" in fields:
+        fields["type"] = okf["type"]
+    for key in ("description", "resource", "tags", "generated", "sources"):
+        if key not in fields:
+            fields[key] = okf[key]
+    # In OKF mode the abstract is surfaced as `description`; the verbose
+    # SAGE `abstract_for_rag` would be redundant, so drop it.
+    fields.pop("abstract_for_rag", None)
 
 
 def _deep_merge(base: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
@@ -351,7 +477,17 @@ def _emit_field(key: str, value: Any, lines: list[str]) -> None:
             lines.append(f"  {subkey}: {_emit_value(subval)}")
         return
     if isinstance(value, list):
-        # Only string-lists are supported for now (matches SAGE §3 fields).
+        if value and all(isinstance(item, Mapping) for item in value):
+            # Block-style list of mappings (e.g. OKF ``sources``).
+            lines.append(f"{key}:")
+            for item in value:
+                first = True
+                for subkey, subval in item.items():
+                    prefix = "  - " if first else "    "
+                    lines.append(f"{prefix}{subkey}: {_emit_value(subval)}")
+                    first = False
+            return
+        # String-lists (and empty lists) stay inline (matches SAGE §3 fields).
         lines.append(f"{key}: {_emit_array([str(v) for v in value])}")
         return
     if isinstance(value, (int, float)) and not isinstance(value, bool):
